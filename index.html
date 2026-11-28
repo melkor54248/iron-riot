@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IRON RIOT — Midnight encore</title>
+<style>
+  :root { color-scheme: dark; --gold: #ffd278; --red: #ff605e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0c12; color: #e8e4df; font-family: 'Courier New', monospace; }
+  main { max-width: 1120px; margin: auto; padding: 30px 24px 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .brand { font-weight: bold; font-size: 14px; letter-spacing: 3px; color: var(--gold); }
+  .tag { color: #85838f; font-size: 11px; letter-spacing: 2px; }
+  .cabinet { position: relative; border: 1px solid #37323b; padding: 8px; background: #191720; box-shadow: 0 20px 90px #0009; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #11101a; image-rendering: pixelated; touch-action: none; }
+  .scanlines { pointer-events: none; position: absolute; inset: 8px; background: repeating-linear-gradient(transparent 0 3px, #0001 3px 4px); box-shadow: inset 0 0 45px #0004; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; }
+  .status { color: #8f8b98; font-size: 11px; letter-spacing: 1px; }
+  button { background: #191820; color: #e8e4df; border: 1px solid #46414b; padding: 10px 14px; font: bold 11px 'Courier New', monospace; cursor: pointer; touch-action: none; }
+  button:hover, button:focus-visible { border-color: var(--gold); color: var(--gold); }
+  .instructions { border-top: 1px solid #28252f; padding-top: 16px; display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 11px; color: #96909f; }
+  kbd { color: var(--gold); font: bold 11px 'Courier New', monospace; }
+  .touch { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0 16px; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 43px); gap: 4px; }
+  .dpad button { padding: 12px 0; }
+  .actions { display: flex; flex-wrap: wrap; align-content: center; justify-content: flex-end; gap: 6px; }
+  .actions button { color: var(--gold); }
+  footer { font-size: 10px; line-height: 1.6; color: #686371; margin-top: 18px; }
+  @media (min-width: 850px) and (pointer: fine) { .touch { display: none; } }
+  @media (max-width: 600px) { main { padding: 16px 8px; } .tag { display: none; } .instructions { gap: 8px 14px; } .status { font-size: 9px; } }
+</style>
+</head>
+<body>
+<main>
+  <header><span class="brand">IRON RIOT / ARCADE</span><span class="tag">FOUR BROTHERS. ONE LAST GIG.</span></header>
+  <div class="cabinet">
+    <canvas id="game" width="1280" height="720" tabindex="0" aria-label="Iron Riot arcade game. Choose Orestis, Sakis, Savvas, or John using left and right, then Enter to start."></canvas>
+    <div class="scanlines"></div>
+  </div>
+  <div class="toolbar"><span class="status">MIDNIGHT ENCORE · ORIGINAL 16-BIT STREET BRAWLER</span><div><button id="sound">SOUND: OFF</button> <button id="fullscreen">FULLSCREEN</button></div></div>
+  <div class="touch" aria-label="Touch game controls">
+    <div class="dpad"><span></span><button data-key="ArrowUp" aria-label="Up">↑</button><span></span><button data-key="ArrowLeft" aria-label="Left">←</button><button data-key="Enter" aria-label="Start">GO</button><button data-key="ArrowRight" aria-label="Right">→</button><span></span><button data-key="ArrowDown" aria-label="Down">↓</button></div>
+    <div class="actions"><button data-key="j">HIT</button><button data-key="k">JUMP</button><button data-key="l">RIFF</button><button data-key="p">PAUSE</button></div>
+  </div>
+  <div class="instructions"><span><kbd>ARROWS / WASD</kbd> MOVE</span><span><kbd>J / Z</kbd> ATTACK</span><span><kbd>K / X / SPACE</kbd> JUMP</span><span><kbd>L / C</kbd> POWER RIFF</span><span><kbd>P / ESC</kbd> PAUSE</span><span><kbd>ENTER</kbd> START</span></div>
+  <footer>Left to right: Orestis, Sakis, Savvas, John. Photo-inspired fighters with hand-drawn character art, neon-lit streets, and three distinct stages. Original art, music, and game design. Plays offline in your browser.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const canvas = document.querySelector('#game'), ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const W = 640, H = 360;
+  const crew = [
+    { name: 'Orestis', role: 'THE DENIM AXE', color: '#9baeb2', skin: '#d9a47b', hair: '#352b29', weapon: 'guitar', speed: 112, damage: 23, reach: 52, bio: 'Balanced fighter. Heavy guitar swings.' },
+    { name: 'Sakis', role: 'THE PLAID PUNISHER', color: '#55575a', skin: '#dcb18d', hair: null, weapon: 'sticks', speed: 125, damage: 19, reach: 46, bio: 'Fast feet. A relentless drumstick combo.' },
+    { name: 'Savvas', role: 'THE BASS BEHEMOTH', color: '#343544', skin: '#d4a07a', hair: null, weapon: 'bass', speed: 91, damage: 31, reach: 62, bio: 'Big beard. Bigger bass. Maximum impact.' },
+    { name: 'John', role: 'THE BANDANA BANDIT', color: '#46404d', skin: '#d9a883', hair: '#493832', weapon: 'v-guitar', speed: 119, damage: 21, reach: 56, bio: 'Quick slashes. Flying-V street justice.' }
+  ];
+  const stages = [
+    { name: '01 / NEON BACKSTREETS', sky: '#17162c', neon: '#ee668f', sign: 'LAST CALL', enemies: 4 },
+    { name: '02 / THE LOADING DOCK', sky: '#14232b', neon: '#61c8be', sign: 'WAREHOUSE 86', enemies: 5 },
+    { name: '03 / MIDNIGHT ENCORE', sky: '#251426', neon: '#ffc16b', sign: 'IRON RIOT LIVE', enemies: 6 }
+  ];
+  const keys = new Set(), pressed = new Set();
+  let state = 'select', selected = 0, player, enemies = [], particles = [], pickups = [];
+  let stage = 0, wave = 0, score = 0, combo = 0, comboTimer = 0, camera = 0;
+  let elapsed = 0, shake = 0, banner = 0, pendingWave = 0, lastTime = 0, musicClock = 0, beat = 0;
+  let soundOn = false, audio = null, best = 0;
+  try { best = Number(localStorage.getItem('iron-riot-best')) || 0; } catch { /* Storage can be unavailable for local files. */ }
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+  function shape(points, color, outline = null, width = 1) {
+    ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke(); }
+  }
+  function glow(x, y, radius, color) {
+    const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    light.addColorStop(0, color); light.addColorStop(1, 'transparent');
+    ctx.fillStyle = light; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+  function gradient(x, y, w, h, top, bottom) {
+    const fill = ctx.createLinearGradient(x, y, x, y + h);
+    fill.addColorStop(0, top); fill.addColorStop(1, bottom);
+    ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  }
+  function text(str, x, y, size = 12, color = '#eee6d8', align = 'left') {
+    ctx.font = `bold ${size}px monospace`; ctx.textAlign = align;
+    ctx.fillStyle = '#0009'; ctx.fillText(str, Math.round(x) + 1, Math.round(y) + 2);
+    ctx.fillStyle = color; ctx.fillText(str, Math.round(x), Math.round(y));
+  }
+  function tone(freq, duration = .09, type = 'square', volume = .035, end = freq) {
+    if (!soundOn || !audio) return;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, audio.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, end), audio.currentTime + duration);
+    g.gain.setValueAtTime(volume, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + duration);
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + duration);
+  }
+  function enableAudio() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) { document.querySelector('#sound').textContent = 'AUDIO UNAVAILABLE'; return; }
+    if (!audio) audio = new AudioContext();
+    audio.resume().catch(() => { soundOn = false; document.querySelector('#sound').textContent = 'SOUND: OFF'; });
+    soundOn = !soundOn;
+    document.querySelector('#sound').textContent = `SOUND: ${soundOn ? 'ON' : 'OFF'}`;
+    if (soundOn) tone(220, .15);
+    canvas.focus();
+  }
+  function saveScore() {
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem('iron-riot-best', String(best)); } catch { /* Saving is optional; gameplay remains available. */ }
+    }
+  }
+  function start() {
+    player = { ...crew[selected], x: 160, y: 294, hp: 100, energy: 100, face: 1, attack: 0, cooldown: 0, jump: 0, invuln: 1, walk: 0, chain: 0 };
+    enemies = []; particles = []; pickups = []; stage = 0; wave = 0; score = 0; combo = 0; comboTimer = 0;
+    camera = 0; pendingWave = 0; shake = 0; state = 'playing'; spawnWave(); canvas.focus();
+  }
+  function spawnWave() {
+    wave++; banner = 2.5; pendingWave = 0;
+    const bossWave = stage === 2 && wave === 3;
+    const count = bossWave ? 1 : stages[stage].enemies + wave - 1;
+    for (let i = 0; i < count; i++) {
+      const boss = bossWave, heavy = boss || (i + wave) % 3 === 0;
+      const hp = boss ? 360 : heavy ? 95 + stage * 12 : 60 + stage * 10;
+      enemies.push({ x: clamp(player.x + (i % 2 ? -1 : 1) * rand(220, 410), 35, 1555), y: rand(263, 326), hp, maxHp: hp, boss, heavy,
+        color: boss ? '#af485c' : heavy ? '#62597d' : '#467e86', skin: '#c79779', hair: '#292335',
+        weapon: 'fist', face: -1, speed: boss ? 53 : heavy ? 41 : 58, attack: 0, cooldown: rand(.6, 1.7),
+        hurt: 0, walk: 0, jump: 0, windup: 0, dead: 0 });
+    }
+    tone(165, .2, 'sawtooth', .025, 220);
+  }
+  function burst(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) particles.push({ x, y, vx: rand(-90, 90), vy: rand(-100, 20), life: rand(.2, .65), color, size: rand(2, 5) });
+  }
+  function hitEnemy(e, damage, knockback) {
+    if (e.hp <= 0) return;
+    e.hp -= damage; e.hurt = .24; e.windup = 0; e.x = clamp(e.x + knockback, 24, 1570);
+    burst(e.x, e.y - 52, '#ffe5a0'); tone(110, .08, 'sawtooth', .04, 35);
+    combo++; comboTimer = 2; score += damage * 10 + Math.min(combo, 20) * 5;
+    player.energy = Math.min(100, player.energy + 5); shake = .11;
+    if (e.hp <= 0) {
+      e.dead = .65; score += e.boss ? 5000 : 500;
+      if (Math.random() < .27 || e.boss) pickups.push({ x: e.x, y: e.y, life: 15 });
+      burst(e.x, e.y - 44, e.color, 16);
+    }
+  }
+  function attack() {
+    if (player.cooldown > 0) return;
+    player.chain = (player.chain + 1) % 3; player.attack = .23; player.cooldown = player.weapon === 'bass' ? .39 : .29;
+    const finisher = player.chain === 0;
+    tone(finisher ? 150 : 220, .1, 'sawtooth', .02, 70);
+    for (const e of enemies) {
+      if (Math.abs(e.y - player.y) < 28 && (e.x - player.x) * player.face > -12 && (e.x - player.x) * player.face < player.reach + (finisher ? 10 : 0))
+        hitEnemy(e, player.damage * (finisher ? 1.5 : 1), player.face * (finisher ? 27 : 12));
+    }
+  }
+  function special() {
+    if (player.energy < 60 || player.cooldown > 0) { if (player.energy < 60) tone(60, .1); return; }
+    player.energy -= 60; player.attack = .5; player.cooldown = .65; player.invuln = .8; shake = .35;
+    burst(player.x, player.y - 48, '#73f9e0', 45);
+    particles.push({ x: player.x, y: player.y - 48, vx: 0, vy: 0, life: .6, color: '#73f9e0', ring: true });
+    [110, 165, 220, 330].forEach(f => tone(f, .5, 'sawtooth', .025, f / 2));
+    for (const e of enemies) if (Math.abs(e.x - player.x) < 155 && Math.abs(e.y - player.y) < 68) hitEnemy(e, 65, Math.sign(e.x - player.x) * 65);
+  }
+  const isDown = (...ks) => ks.some(k => keys.has(k));
+  const wasPressed = (...ks) => ks.some(k => pressed.has(k));
+  function update(dt) {
+    elapsed += dt;
+    if (state === 'select') {
+      if (wasPressed('ArrowLeft', 'a')) selected = (selected + 3) % 4;
+      if (wasPressed('ArrowRight', 'd')) selected = (selected + 1) % 4;
+      if (wasPressed('Enter', 'j', ' ')) start();
+      return;
+    }
+    if (state === 'over' || state === 'win') { if (wasPressed('Enter')) state = 'select'; return; }
+    if (wasPressed('p', 'Escape')) { state = state === 'paused' ? 'playing' : 'paused'; return; }
+    if (state !== 'playing') return;
+    musicClock -= dt;
+    if (musicClock <= 0) {
+      musicClock = .19;
+      const notes = [82.41, 82.41, 123.47, 82.41, 98, 82.41, 110, 73.42];
+      tone(notes[beat % 8], .15, 'square', .018);
+      if (beat % 2 === 0) tone(75, .08, 'triangle', .06, 25);
+      beat++;
+    }
+    banner = Math.max(0, banner - dt); shake = Math.max(0, shake - dt);
+    comboTimer -= dt; if (comboTimer <= 0) combo = 0;
+    player.cooldown = Math.max(0, player.cooldown - dt); player.attack = Math.max(0, player.attack - dt);
+    player.invuln = Math.max(0, player.invuln - dt); player.jump = Math.max(0, player.jump - dt);
+    let dx = Number(isDown('ArrowRight', 'd')) - Number(isDown('ArrowLeft', 'a'));
+    let dy = Number(isDown('ArrowDown', 's')) - Number(isDown('ArrowUp', 'w'));
+    const speed = player.speed * (player.attack > 0 ? .4 : 1) * (dx && dy ? .707 : 1);
+    player.x = clamp(player.x + dx * speed * dt, 28, 1570);
+    player.y = clamp(player.y + dy * speed * .65 * dt, 254, 330);
+    if (dx) player.face = dx;
+    if (dx || dy) player.walk += dt * 11; else player.walk = 0;
+    if (wasPressed('k', 'x', ' ') && !player.jump) { player.jump = .75; tone(240, .12, 'square', .02, 500); }
+    if (isDown('j', 'z')) attack();
+    if (wasPressed('l', 'c')) special();
+    for (const e of enemies) {
+      e.hurt = Math.max(0, e.hurt - dt); e.attack = Math.max(0, e.attack - dt); e.cooldown -= dt;
+      if (e.hp <= 0) { e.dead -= dt; continue; }
+      if (e.hurt > 0) continue;
+      const ex = player.x - e.x, ey = player.y - e.y;
+      e.face = ex >= 0 ? 1 : -1;
+      if (e.windup > 0) {
+        e.windup -= dt;
+        if (e.windup <= 0) {
+          e.attack = .25; e.cooldown = e.boss ? .75 : rand(1, 1.6);
+          if (Math.abs(ex) < (e.boss ? 63 : 43) && Math.abs(ey) < 24 && player.jump < .15 && player.invuln === 0) {
+            player.hp = Math.max(0, player.hp - (e.boss ? 18 : e.heavy ? 12 : 8));
+            player.invuln = .8; player.x = clamp(player.x + e.face * 18, 28, 1570); combo = 0;
+            burst(player.x, player.y - 52, '#ff665e'); shake = .18; tone(80, .15, 'sawtooth', .05, 30);
+          }
+        }
+      } else if (Math.abs(ex) < (e.boss ? 53 : 34) && Math.abs(ey) < 19) {
+        if (e.cooldown <= 0) e.windup = e.boss ? .5 : .38;
+      } else {
+        if (Math.abs(ex) > 28) e.x = clamp(e.x + Math.sign(ex) * e.speed * dt, 24, 1570);
+        if (Math.abs(ey) > 9) e.y = clamp(e.y + Math.sign(ey) * e.speed * .55 * dt, 254, 330);
+        e.walk += dt * 8;
+      }
+    }
+    enemies = enemies.filter(e => e.hp > 0 || e.dead > 0);
+    for (const p of particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += dt * 180; }
+    particles = particles.filter(p => p.life > 0);
+    for (const p of pickups) {
+      p.life -= dt;
+      if (Math.abs(p.x - player.x) < 20 && Math.abs(p.y - player.y) < 18) {
+        player.hp = Math.min(100, player.hp + 25); p.life = 0; score += 100; tone(660, .18, 'square', .03, 880);
+        burst(p.x, p.y - 10, '#7be4b7', 8);
+      }
+    }
+    pickups = pickups.filter(p => p.life > 0);
+    camera += (clamp(player.x - 250, 0, 960) - camera) * Math.min(1, dt * 6);
+    if (player.hp <= 0) { state = 'over'; saveScore(); tone(110, .6, 'sawtooth', .035, 30); return; }
+    if (!enemies.length && !pendingWave) pendingWave = 2;
+    if (pendingWave > 0) {
+      pendingWave -= dt;
+      if (pendingWave <= 0) {
+        if (wave < 3) spawnWave();
+        else if (stage < 2) {
+          stage++; wave = 0; player.x = 160; camera = 0; player.hp = Math.min(100, player.hp + 30);
+          player.energy = Math.min(100, player.energy + 30); pickups = []; spawnWave();
+        } else { state = 'win'; score += Math.round(player.hp) * 100; saveScore(); }
+      }
+    }
+  }
+  function background() {
+    const s = stages[stage];
+    gradient(0, 0, W, H, '#0b1023', s.sky);
+    const moonX = 482 - camera * .08;
+    glow(moonX, 51, 63, '#c4d9f323');
+    ctx.fillStyle = '#c7d6df'; ctx.beginPath(); ctx.arc(moonX, 51, 15, 0, Math.PI * 2); ctx.fill();
+    rect(moonX - 7, 46, 5, 3, '#a4b9c5'); rect(moonX + 4, 53, 4, 5, '#a4b9c5');
+    for (let i = 0; i < 58; i++) rect((i * 83 + 19) % W, (i * 37) % 115, 1, 1, i % 3 ? '#536582' : '#c7c9d6');
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 170 + elapsed * 2 - camera * .07) % 900) - 130;
+      gradient(x, 53 + i * 9, 140, 13, '#6768800b', '#20273d00');
+    }
+    for (let i = -1; i < 13; i++) {
+      const x = i * 73 - (camera * .18 % 73), h = 52 + ((i + 20) * 29 % 67);
+      gradient(x, 174 - h, 64, h, '#202b42', '#151b30');
+      rect(x + 7, 170 - h, 45, 4, '#34425a'); rect(x + 28, 158 - h, 2, 13, '#405068');
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) if ((r + c + i) % 3) {
+        rect(x + 9 + c * 13, 180 - h + r * 15, 4, 6, (r + i) % 2 ? '#b6976b' : '#52748c');
+        rect(x + 9 + c * 13, 182 - h + r * 15, 4, 1, '#202538');
+      }
+    }
+    if (stage === 1) {
+      const crane = 510 - camera * .25;
+      shape([[crane, 65], [crane + 7, 65], [crane + 7, 180], [crane, 180]], '#475869');
+      rect(crane - 90, 66, 175, 5, '#475869');
+      for (let i = 0; i < 7; i++) shape([[crane - 90 + i * 25, 66], [crane - 78 + i * 25, 56], [crane - 65 + i * 25, 66]], '#26384b', '#596577');
+      rect(crane - 63, 71, 1, 48, '#7d8390'); shape([[crane - 68, 118], [crane - 58, 118], [crane - 62, 125]], '#949193');
+    }
+    for (let i = -1; i < 9; i++) {
+      const x = i * 196 - camera * .6 % 196;
+      gradient(x, 118, 188, 131, stage === 1 ? '#35434a' : '#4a354a', '#202331');
+      rect(x, 116, 188, 4, '#645260'); rect(x, 122, 188, 2, '#171c2c');
+      for (let r = 0; r < 13; r++) for (let c = 0; c < 10; c++) {
+        const bx = x + c * 20 + (r % 2) * 10, by = 131 + r * 9;
+        rect(bx, by, 18, 1, '#ab79801b'); rect(bx, by, 1, 7, '#111a292f');
+        if ((c * 3 + r + i) % 7 === 0) rect(bx + 2, by + 2, 13, 3, '#b69b8410');
+      }
+      rect(x + 172, 128, 4, 119, '#131b28'); rect(x + 171, 128, 1, 119, '#65707a');
+      rect(x + 10, 137, 53, 71, '#0d1422'); rect(x + 14, 141, 45, 61, '#263b4f');
+      gradient(x + 17, 144, 39, 55, i % 2 ? '#b67768' : '#728fa0', '#223448');
+      shape([[x + 17, 144], [x + 32, 144], [x + 17, 169]], '#cdd4d627');
+      rect(x + 33, 142, 3, 59, '#192537'); rect(x + 15, 171, 43, 3, '#192537');
+      rect(x + 8, 205, 58, 4, '#79737a'); rect(x + 8, 209, 58, 3, '#1b1d2c');
+      if (stage === 1) {
+        gradient(x + 77, 151, 87, 95, i % 2 ? '#4e6d68' : '#81604f', '#243e44');
+        for (let c = 0; c < 13; c++) { rect(x + 81 + c * 6, 155, 1, 87, '#0005'); rect(x + 82 + c * 6, 155, 1, 87, '#ffffff16'); }
+        rect(x + 80, 155, 80, 3, '#a29780'); rect(x + 80, 238, 80, 4, '#101e2b');
+        rect(x + 118, 153, 2, 91, '#a2a191'); rect(x + 122, 176, 2, 42, '#101e2b');
+        text('CARGO / 086', x + 84, 170, 7, '#ddd0aa');
+        shape([[x + 11, 221], [x + 60, 221], [x + 64, 246], [x + 7, 246]], '#907546', '#192231');
+        for (let c = 0; c < 4; c++) shape([[x + 13 + c * 12, 223], [x + 19 + c * 12, 223], [x + 13 + c * 12, 243], [x + 7 + c * 12, 243]], '#262c32');
+      } else {
+        rect(x + 80, 151, 84, 96, '#101725');
+        if (stage === 0) {
+          for (let r = 0; r < 16; r++) { rect(x + 83, 155 + r * 5, 78, 2, '#434451'); rect(x + 83, 157 + r * 5, 78, 1, '#77747c2a'); }
+          text('AFTER HOURS', x + 122, 207, 7, '#ad8c9a', 'center');
+          shape([[x + 82, 145], [x + 164, 145], [x + 171, 154], [x + 76, 154]], '#8b4c60', '#241e32');
+          for (let c = 0; c < 7; c++) rect(x + 82 + c * 12, 146, 5, 7, '#d09d9340');
+        } else {
+          gradient(x + 84, 157, 76, 86, '#7b284b', '#231b32');
+          for (let c = 0; c < 12; c++) rect(x + 86 + c * 6, 159, 2, 80, '#100e214a');
+          rect(x + 80, 240, 84, 4, '#ab6f89'); rect(x + 84, 245, 76, 3, '#1a1c2a');
+          text('LIVE TONIGHT', x + 122, 176, 7, '#ffcea2', 'center');
+        }
+        rect(x + 12, 218, 36, 25, '#dac2a2'); rect(x + 14, 220, 32, 21, '#4c273e');
+        text('RIOT', x + 30, 229, 8, '#eabc9c', 'center'); text('LIVE / 00:00', x + 30, 237, 4, '#eabc9c', 'center');
+        rect(x + 53, 224, 13, 18, '#79918e'); text('86', x + 59, 235, 7, '#253644', 'center');
+      }
+      rect(x + 6, 127, 2, 73, '#111825'); rect(x + 5, 157, 4, 3, '#8d8b87');
+      if (stage !== 1) {
+        rect(x + 8, 126, 51, 3, s.neon); glow(x + 33, 133, 30, s.neon + '29');
+      }
+    }
+    const sx = 310 - camera * .6;
+    glow(sx + 87, 112, 108, s.neon + '28');
+    rect(sx - 8, 89, 190, 34, '#111a29'); rect(sx - 5, 92, 184, 1, s.neon); rect(sx - 5, 120, 184, 1, s.neon);
+    ctx.save(); ctx.shadowColor = s.neon; ctx.shadowBlur = 10; text(s.sign, sx + 87, 112, 16, s.neon, 'center'); ctx.restore();
+    if (stage === 2) {
+      rect(sx + 29, 185, 117, 60, '#151620');
+      for (const x of [sx + 27, sx + 125]) {
+        gradient(x, 184, 23, 60, '#373542', '#141721'); rect(x + 2, 187, 19, 2, '#77717c');
+        for (const y of [200, 225]) {
+          ctx.fillStyle = '#080d17'; ctx.beginPath(); ctx.arc(x + 11, y, 8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#514753'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = '#292734'; ctx.beginPath(); ctx.arc(x + 11, y, 3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = '#9c4b59'; ctx.beginPath(); ctx.arc(sx + 88, 222, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#c7b2a2'; ctx.lineWidth = 2; ctx.stroke();
+      text('IR', sx + 88, 226, 10, '#e3c9ad', 'center');
+      rect(sx + 63, 201, 20, 14, '#8f495b'); rect(sx + 94, 198, 18, 14, '#8f495b');
+      rect(sx + 59, 213, 2, 31, '#9b9aa4'); rect(sx + 113, 210, 2, 34, '#9b9aa4');
+      shape([[sx + 48, 196], [sx + 72, 196], [sx + 68, 198], [sx + 52, 198]], '#ddbc83');
+      shape([[sx + 102, 190], [sx + 125, 190], [sx + 121, 193], [sx + 106, 193]], '#ddbc83');
+      for (let i = 0; i < 4; i++) {
+        const x = sx + 20 + i * 43;
+        glow(x, 132, 48, (i % 2 ? '#6debdc' : s.neon) + '24'); rect(x - 4, 126, 8, 5, '#f2cda5');
+        shape([[x - 2, 132], [x + 2, 132], [x + 30, 239], [x - 23, 239]], i % 2 ? '#60c8c30a' : '#ff6c990c');
+      }
+    }
+    ctx.strokeStyle = '#080f1d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 85); ctx.bezierCurveTo(160, 115, 470, 76, W, 96); ctx.stroke();
+    rect(0, 248, W, 7, '#7b6972');
+    for (let i = 0; i < 21; i++) rect(i * 33 - camera % 33, 249, 1, 6, '#282a39');
+    rect(0, 255, W, 3, '#161c2c'); gradient(0, 258, W, 102, '#273547', '#182330');
+    for (let i = 0; i < 43; i++) {
+      const x = ((i * 83 - camera) % 700 + 700) % 700 - 35, y = 268 + (i * 31) % 76;
+      rect(x, y, 13 + i % 5 * 9, 1, i % 2 ? '#8b9db126' : '#9a84902a');
+      if (i % 4 === 0) { rect(x + 6, y + 2, 35, 1, s.neon + '3b'); rect(x + 11, y + 4, 20, 1, s.neon + '20'); }
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = i * 135 - camera % 135;
+      shape([[x, 346], [x + 63, 346], [x + 60, 350], [x - 4, 350]], '#beaa78'); rect(x + 5, 348, 45, 1, '#6a6762');
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = i * 185 + 45 - camera % 185;
+      shape([[x, 280], [x + 40, 280], [x + 55, 286], [x + 3, 287]], '#0d1827', '#465064');
+      for (let j = 0; j < 8; j++) rect(x + 4 + j * 5, 282, 1, 4, '#637082');
+    }
+    const props = [90, 570, 840, 1190, 1490];
+    for (let i = 0; i < props.length; i++) {
+      const x = props[i] - camera;
+      if (i % 2 === 0) {
+        glow(x + 2, 160, 50, '#ffd3942a');
+        shape([[x - 9, 158], [x + 15, 158], [x + 43, 281], [x - 44, 281]], '#ffda9b08');
+        rect(x, 156, 5, 106, '#141b28'); rect(x, 157, 1, 100, '#8c8790');
+        shape([[x - 13, 152], [x + 18, 152], [x + 14, 158], [x - 9, 158]], '#3d4455', '#101a2a');
+        rect(x - 9, 155, 23, 3, '#ffe0a8'); rect(x - 12, 259, 28, 4, '#151d2c');
+        for (let r = 0; r < 5; r++) rect(x - 28 + r * 4, 269 + r * 4, 54 - r * 6, 1, '#ffd69814');
+      } else {
+        gradient(x, 219, 42, 31, '#4b6c64', '#203b3c');
+        shape([[x - 3, 217], [x + 38, 214], [x + 46, 219], [x - 3, 222]], '#708b79', '#14222d');
+        rect(x + 7, 225, 2, 21, '#1a3538'); rect(x + 30, 225, 2, 21, '#1a3538');
+        rect(x + 4, 250, 6, 4, '#111b28'); rect(x + 32, 250, 6, 4, '#111b28'); text('X', x + 18, 241, 11, '#acc0a48a');
+        shape([[x + 49, 249], [x + 47, 239], [x + 53, 231], [x + 59, 230], [x + 67, 240], [x + 66, 250]], '#292c3a', '#101826');
+        shape([[x + 52, 239], [x + 59, 235], [x + 63, 244]], '#4c4857');
+      }
+    }
+    for (let i = 0; i < 65; i++) {
+      const x = (i * 97 + elapsed * 45) % W, y = (i * 53 + elapsed * 140) % H;
+      ctx.strokeStyle = i % 4 ? '#9fbacf26' : '#c5d9e44a'; ctx.lineWidth = .5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 9); ctx.stroke();
+      if (y > 285) rect(x - 3, y + 9, 3, .5, '#b5d0df35');
+    }
+  }
+  function limb(a, b, width, color, light) {
+    const angle = Math.atan2(b[1] - a[1], b[0] - a[0]), dx = Math.sin(angle) * width / 2, dy = -Math.cos(angle) * width / 2;
+    shape([[a[0] + dx, a[1] + dy], [b[0] + dx, b[1] + dy], [b[0] - dx, b[1] - dy], [a[0] - dx, a[1] - dy]], color, '#151923', 1.3);
+    ctx.strokeStyle = light; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(a[0] + dx * .6, a[1] + dy * .6); ctx.lineTo(b[0] + dx * .6, b[1] + dy * .6); ctx.stroke();
+  }
+  function instrument(weapon, attacking, phase) {
+    ctx.save(); ctx.translate(attacking ? 24 : 7, attacking ? -48 : -33);
+    ctx.rotate(attacking ? .9 + Math.sin(phase) * .6 : .48);
+    const bass = weapon === 'bass', body = weapon === 'guitar' ? '#825965' : '#22232c';
+    if (weapon === 'v-guitar') {
+      shape([[-4, -8], [-19, 16], [-4, 10], [0, 3], [5, 11], [21, 16], [6, -8]], body, '#a7a0ac', 1);
+      shape([[-4, -5], [-15, 12], [-4, 6], [0, 0], [5, 6], [16, 12], [5, -5]], '#38323f');
+    } else {
+      shape([[-3, -10], [-10, -16], [-9, -6], [-16, 0], [-16, 9], [-10, 16], [9, 17], [16, 10], [15, 0], [8, -6], [10, -16], [3, -10]], body, '#bab2b9');
+      shape([[-10, 0], [-12, 7], [-7, 12], [7, 12], [11, 6], [9, 0], [5, -3], [-5, -3]], weapon === 'guitar' ? '#a8767c' : '#383640');
+      rect(-10, 3, 2, 5, '#d0adb184');
+    }
+    shape([[-3, -9], [-3, bass ? -58 : -48], [3, bass ? -58 : -48], [3, -9]], '#775744', '#131a24');
+    rect(-2, bass ? -57 : -47, 2, bass ? 47 : 37, '#b49072');
+    const head = bass ? -67 : -57;
+    shape([[-4, head + 12], [-6, head + 2], [4, head], [6, head + 11]], '#37323e', '#b2a0a2');
+    for (let i = 0; i < 3; i++) { rect(-8, head + 3 + i * 3, 3, 1, '#d3c6b5'); rect(5, head + 2 + i * 3, 3, 1, '#d3c6b5'); }
+    for (let i = 0; i < (bass ? 11 : 9); i++) rect(-2, -15 - i * 4, 4, .5, '#d0bbb0');
+    rect(-5, -3, 11, 3, '#bbb1b3'); rect(-5, 4, 11, 2, '#aba4b1'); rect(-4, 10, 9, 2, '#c9c0b6');
+    for (let i = 0; i < (bass ? 4 : 6); i++) rect(-1.5 + i * .6, head + 10, .3, -head, '#e1d1c894');
+    rect(10, 6, 2, 2, '#d0bc9b'); rect(8, 9, 2, 2, '#d0bc9b');
+    ctx.restore();
+  }
+  function fighter(f, screenX, floorY, scale = 1, portrait = false) {
+    ctx.save(); ctx.translate(Math.round(screenX), Math.round(floorY)); ctx.scale(scale * f.face, scale);
+    const jumping = f.jump ? Math.sin(f.jump / .75 * Math.PI) * 42 : 0;
+    const walk = Math.sin(f.walk || 0) * (portrait ? 1.5 : 5);
+    if (!portrait) {
+      ctx.fillStyle = '#040c19a0'; ctx.beginPath(); ctx.ellipse(0, 1, 22 - jumping * .12, 5, 0, 0, Math.PI * 2); ctx.fill();
+      rect(-12, 4, 23, .5, '#c7b6c721');
+      if (f === player) {
+        ctx.strokeStyle = '#ffd27883'; ctx.lineWidth = .8; ctx.beginPath(); ctx.ellipse(0, 1, 22, 5, 0, 0, Math.PI * 2); ctx.stroke();
+        shape([[-3, -102 - jumping], [3, -102 - jumping], [0, -98 - jumping]], '#ffd278');
+      }
+    }
+    ctx.translate(0, -jumping + (f.walk ? 0 : Math.sin(elapsed * 3) * .6));
+    if (f.hp <= 0 && !portrait) { ctx.rotate(-1.2 * f.face); ctx.globalAlpha = clamp(f.dead * 2, 0, 1); }
+    if (f.hurt > 0 || (f.invuln > 0 && Math.floor(elapsed * 18) % 2)) ctx.globalAlpha = .55;
+    const attacking = f.attack > 0, phase = (1 - Math.min(f.attack / .23, 1)) * Math.PI;
+    const denim = f.weapon === 'guitar', plaid = f.weapon === 'sticks', bass = f.weapon === 'bass', john = f.weapon === 'v-guitar', enemy = f.weapon === 'fist';
+    const skin = f.skin, col = f.color, pants = denim ? '#6c707c' : '#292c38', pantsLight = denim ? '#a4a3a4' : '#535260';
+    const leftKnee = [-10 - walk * .6, -17], rightKnee = [9 + walk * .5, -17];
+    const leftFoot = [-12 + walk, -4 - Math.max(0, walk)], rightFoot = [12 - walk, -4 - Math.max(0, -walk)];
+    limb([-7, -34], leftKnee, 11, pants, pantsLight); limb(leftKnee, leftFoot, 9, pants, pantsLight);
+    limb([7, -34], rightKnee, 11, pants, pantsLight); limb(rightKnee, rightFoot, 9, pants, pantsLight);
+    for (const [x, y] of [leftFoot, rightFoot]) {
+      shape([[x - 5, y - 4], [x + 4, y - 4], [x + 7, y], [x + 7, y + 4], [x - 6, y + 4]], '#202430', '#101724');
+      rect(x - 4, y - 2, 7, 1, '#7b7278'); rect(x - 4, y + 3, 11, 1, '#8a7c7b');
+      for (let i = 0; i < 3; i++) rect(x - 2 + i, y - 1 + i, 3, .5, '#a39b98');
+    }
+    const leftElbow = [-21, -48], leftHand = [-13, -34];
+    limb([-13, -62], leftElbow, bass || denim ? 9 : 11, bass || denim ? skin : col, bass || denim ? '#f0c6a0' : '#777685');
+    limb(leftElbow, leftHand, 8, bass || denim ? skin : col, bass || denim ? '#efc09a' : '#777685');
+    shape([[-16, -38], [-10, -38], [-8, -34], [-10, -30], [-16, -32]], skin, '#594145');
+    shape([[-14, -63], [-7, -67], [7, -67], [16, -61], [13, -36], [8, -31], [-11, -32], [-15, -42]], col, '#151923', 1.4);
+    shape([[-4, -63], [6, -63], [10, -34], [-7, -34]], plaid ? '#42464d' : '#1a1d28');
+    shape([[-12, -60], [-8, -60], [-10, -36], [-13, -37]], denim ? '#d1d2c8' : '#62606e');
+    shape([[10, -59], [14, -58], [11, -36], [8, -35]], '#141a274a');
+    if (plaid) {
+      for (let r = 0; r < 6; r++) { rect(-13, -61 + r * 5, 26, 1, '#c6c0b8'); rect(-13, -59 + r * 5, 26, .5, '#191d29'); }
+      for (let c = 0; c < 5; c++) { rect(-11 + c * 5, -61, 1, 27, '#a7a7a0'); rect(-9 + c * 5, -61, .5, 27, '#1b202a'); }
+      rect(0, -61, 2, 28, '#272d36');
+      for (let i = 0; i < 4; i++) rect(0, -56 + i * 6, 1, 1, '#d7c4af');
+      shape([[-7, -65], [-2, -62], [-5, -58], [-11, -62]], '#77767a', '#30343e');
+      shape([[6, -65], [1, -62], [4, -58], [10, -62]], '#77767a', '#30343e');
+    } else {
+      shape([[-9, -65], [-2, -62], [-5, -53], [-13, -59]], denim ? '#c8ccc7' : '#565361', '#202432');
+      shape([[8, -65], [2, -62], [4, -54], [13, -59]], denim ? '#b7bfc0' : '#565361', '#202432');
+      if (denim) {
+        rect(-12, -54, 7, 7, '#293040'); text('86', -8, -49, 4, '#cdbfac', 'center');
+        rect(7, -52, 6, 8, '#596070'); rect(8, -51, 4, 1, '#dbb395');
+        rect(-12, -43, 7, 8, '#87929d'); rect(-12, -42, 7, 1, '#d4d5c5'); rect(6, -42, 6, 1, '#c3c7c0');
+      } else {
+        ctx.strokeStyle = '#b8a7a2'; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(10, -58); ctx.lineTo(-3, -34); ctx.stroke();
+        rect(-11, -47, 6, 1, '#aa9fa2'); rect(7, -48, 5, 1, '#aa9fa2');
+        for (let i = 0; i < 3; i++) rect(-11 + i * 2, -59, 1, 1, '#cbb8ad');
+      }
+      shape([[-3, -51], [2, -52], [5, -49], [4, -45], [1, -43], [-2, -45], [-4, -48]], '#a09c9c');
+      rect(-2, -49, 2, 2, '#262a36'); rect(2, -49, 2, 2, '#262a36'); rect(0, -45, 1, 2, '#282c35');
+    }
+    rect(-12, -34, 25, 3, '#171e29'); rect(-2, -34, 5, 3, '#c1b2a2'); rect(-1, -33, 3, 1, '#302d38');
+    limb([0, -66], [0, -72], 10, skin, '#f0c6a0');
+    shape([[-8, -85], [-4, -89], [5, -89], [10, -85], [11, -73], [6, -67], [-3, -67], [-9, -72], [-10, -81]], skin, '#2d2531', 1);
+    shape([[-7, -83], [-5, -86], [4, -86], [8, -82], [4, -79], [-6, -80]], '#edc6a0');
+    shape([[8, -82], [10, -81], [10, -74], [5, -70], [5, -76]], '#b27b66');
+    shape([[-10, -79], [-12, -78], [-12, -74], [-9, -73]], skin, '#6c4a46', .7);
+    rect(-5, -78, 5, 1, '#473039'); rect(4, -78, 5, 1, '#473039');
+    rect(-4, -76, 3, 1, '#f2dac0'); rect(5, -76, 3, 1, '#f2dac0'); rect(-2, -76, 1, 1, '#181d28'); rect(7, -76, 1, 1, '#181d28');
+    shape([[2, -78], [2, -73], [5, -73], [4, -71], [1, -72]], '#bd8b70');
+    rect(-2, -69, 7, .5, '#7e524b');
+    if (f.hair) {
+      shape([[-10, -81], [-10, -86], [-5, -91], [5, -91], [11, -86], [10, -81], [5, -84], [-4, -84], [-7, -78]], f.hair, '#1b1b28');
+      shape([[-6, -87], [-2, -89], [5, -88], [7, -86]], '#69534a');
+    }
+    if (bass) {
+      shape([[-8, -75], [-5, -72], [0, -73], [4, -73], [9, -76], [11, -68], [8, -58], [4, -48], [0, -45], [-5, -52], [-10, -64]], '#332d31', '#191b26');
+      for (let i = 0; i < 6; i++) shape([[-7 + i * 3, -67], [-6 + i * 2, -55 - Math.abs(i - 2) * 2], [-4 + i * 2, -62]], i % 2 ? '#51413b' : '#6c5045');
+      rect(-3, -71, 7, 2, '#ba8e75');
+      for (let i = 0; i < 4; i++) rect(-21 + i % 2, -54 + i * 4, 3, 2, '#5b6065');
+    } else if (denim || john) {
+      shape([[-8, -74], [-3, -71], [2, -72], [8, -74], [8, -68], [3, -64], [-3, -65], [-7, -68]], f.hair, '#25212c');
+      rect(-2, -70, 6, 2, skin); rect(-4, -66, 5, 1, '#716054');
+    }
+    if (john) {
+      shape([[-11, -83], [-9, -87], [8, -87], [12, -83], [10, -80], [-10, -80]], '#9c8291', '#302638');
+      for (let i = 0; i < 4; i++) { rect(-7 + i * 5, -84, 2, 1, '#f4dfcf'); rect(-6 + i * 5, -85, 1, 3, '#f4dfcf'); }
+      shape([[-10, -82], [-17, -78], [-14, -73], [-12, -80]], '#887487', '#292737');
+      shape([[-7, -78], [0, -78], [-1, -74], [-5, -73]], '#131b28', '#c0b5b2', .7);
+      shape([[3, -78], [10, -78], [8, -74], [4, -73]], '#131b28', '#c0b5b2', .7);
+      rect(0, -77, 3, 1, '#bfb9b4'); rect(-6, -77, 3, .5, '#8b9ea8'); rect(4, -77, 3, .5, '#8b9ea8');
+    }
+    if (enemy) {
+      shape([[-9, -86], [-6, -91], [-3, -90], [0, -93], [4, -90], [8, -88], [10, -83]], f.boss ? '#d36c8c' : '#6d859d', '#1b1f2c');
+      rect(-5, -70, 11, 3, '#292b3b'); rect(-10, -52, 3, 7, '#b6a098');
+    }
+    if (!plaid && !enemy) {
+      ctx.strokeStyle = '#1b1b27'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(10, -64); ctx.lineTo(-9, -35); ctx.stroke();
+      ctx.strokeStyle = '#807a80'; ctx.lineWidth = .6; ctx.stroke();
+      instrument(f.weapon, attacking, phase);
+    }
+    const rightElbow = attacking ? [27, -59 + Math.sin(phase) * 8] : [20, -47];
+    const rightHand = attacking ? [38, -47 + Math.sin(phase) * 10] : [9, -35];
+    limb([13, -60], rightElbow, bass || denim ? 10 : 11, bass || denim ? skin : col, bass || denim ? '#f3c39d' : '#8a8391');
+    limb(rightElbow, rightHand, 8, bass || denim ? skin : col, bass || denim ? '#e2b18e' : '#827989');
+    shape([[rightHand[0] - 4, rightHand[1] - 4], [rightHand[0] + 3, rightHand[1] - 3], [rightHand[0] + 5, rightHand[1]], [rightHand[0] + 2, rightHand[1] + 4], [rightHand[0] - 4, rightHand[1] + 2]], skin, '#6b4947');
+    for (let i = 0; i < 3; i++) rect(rightHand[0] - 1 + i * 2, rightHand[1], .5, 3, '#a57563');
+    if (plaid) {
+      limb([rightHand[0], rightHand[1]], [rightHand[0] + (attacking ? 15 : 5), rightHand[1] - 25], 2, '#d0a270', '#f6dcab');
+      limb([-13, -34], [-30, -47], 2, '#d0a270', '#f6dcab');
+    }
+    if (attacking) {
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = ['#fff2c1', '#ffb969a0', '#ff736f40'][i]; ctx.lineWidth = 2 - i * .5;
+        ctx.beginPath(); ctx.arc(18, -48, 31 + i * 4, -.9 + phase * .12, .75 + phase * .12); ctx.stroke();
+      }
+      shape([[48, -44], [54, -46], [51, -41], [55, -37], [48, -39]], '#ffe2a2');
+    }
+    if (f.windup > 0) { text('!', 0, -101, 18, '#ffcc72', 'center'); rect(-13, -63, 27, 2, '#ff625e'); }
+    if (enemy && f.hp > 0 && f.hp < f.maxHp && !f.boss) {
+      rect(-14, -99, 28, 3, '#111b28'); rect(-13, -98, 26 * Math.max(0, f.hp / f.maxHp), 1, '#e58d91');
+    }
+    ctx.restore();
+  }
+  function hud() {
+    rect(0, 0, W, 47, '#10111cec');
+    text(player.name, 16, 17, 13, '#ffd278'); text(`SCORE ${String(Math.round(score)).padStart(7, '0')}`, 320, 18, 12, '#efe8d7', 'center');
+    text(`BEST ${String(best).padStart(7, '0')}`, 622, 17, 10, '#968795', 'right');
+    rect(16, 24, 154, 9, '#42313c'); rect(17, 25, Math.round(player.hp * 1.52), 7, player.hp < 30 ? '#ff625e' : '#8dd0a0');
+    rect(17, 25, Math.round(player.hp * 1.52), 2, '#e1efd46b');
+    rect(16, 37, 154, 4, '#303541'); rect(16, 37, Math.round(player.energy * 1.54), 4, '#77ddd3');
+    for (let i = 1; i < 10; i++) { rect(16 + i * 15.4, 25, .5, 7, '#111a293f'); rect(16 + i * 15.4, 37, .5, 4, '#111a293f'); }
+    text('RIFF', 179, 42, 8, player.energy >= 60 ? '#77ddd3' : '#6c6678');
+    text(`WAVE ${wave}/3`, 622, 36, 10, '#ffd278', 'right');
+    if (combo > 1) { text(`${combo} HIT`, 24, 83, 22, '#ffd278'); text('KEEP IT LOUD', 25, 97, 8, '#efad92'); }
+    const boss = enemies.find(e => e.boss && e.hp > 0);
+    if (boss) {
+      text('THE SILENCER', 320, 323, 10, '#ff8983', 'center'); rect(170, 331, 300, 6, '#291b29');
+      rect(171, 332, 298 * Math.max(0, boss.hp / boss.maxHp), 4, '#d75a70');
+    }
+    if (banner > 0) {
+      rect(170, 64, 300, 37, '#13131ddb');
+      text(stages[stage].name, 320, 81, 13, '#ffd278', 'center');
+      text(stage === 2 && wave === 3 ? 'BOSS / THE SILENCER' : `CLEAR THE STREET / WAVE ${wave}`, 320, 94, 9, '#c7b4bd', 'center');
+    }
+    if (pendingWave > 0) text('STREET CLEARED', 320, 180, 23, '#77ddd3', 'center');
+  }
+  function selection() {
+    background(); gradient(0, 0, W, H, '#0a1022bb', '#0c1221e8');
+    glow(320, 73, 190, '#af435a28');
+    text('MIDNIGHT ENCORE / CHARACTER SELECT', 320, 26, 8, '#b49dad', 'center');
+    ctx.save(); ctx.font = '900 italic 48px monospace'; ctx.textAlign = 'center';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#a44957'; ctx.strokeText('IRON RIOT', 320, 77);
+    const title = ctx.createLinearGradient(0, 40, 0, 80);
+    title.addColorStop(0, '#fff2bf'); title.addColorStop(.5, '#ffd078'); title.addColorStop(1, '#d18055');
+    ctx.fillStyle = title; ctx.fillText('IRON RIOT', 320, 77); ctx.restore();
+    text('FOUR BROTHERS. ONE LAST GIG.', 320, 99, 10, '#e8a39f', 'center');
+    rect(65, 109, 510, 1, '#8a65714a');
+    for (let i = 0; i < 4; i++) {
+      const x = 64 + i * 132, chosen = selected === i;
+      gradient(x, 124, 116, 132, chosen ? '#524257' : '#2a3246', '#141c2c');
+      for (let r = 0; r < 18; r++) rect(x + 3, 130 + r * 6, 110, .5, '#c1bdce09');
+      glow(x + 58, 187, 50, chosen ? '#ffc99025' : '#8bbacd14');
+      shape([[x + 4, 251], [x + 15, 210], [x + 101, 210], [x + 112, 251]], '#10182860');
+      text(`0${i + 1}`, x + 8, 138, 7, chosen ? '#ffd278' : '#71839d');
+      rect(x, 124, 116, 2, chosen ? '#ffd278' : '#52637a');
+      if (chosen) { rect(x, 254, 116, 2, '#ffd278'); rect(x, 124, 2, 132, '#ffd278'); rect(x + 114, 124, 2, 132, '#ffd278'); }
+      fighter({ ...crew[i], face: 1, walk: chosen ? elapsed * 3 : 0, hp: 100 }, x + 55, 229, 1.02, true);
+      rect(x + 3, 233, 110, 19, '#101725c0');
+      text(crew[i].name, x + 58, 247, 14, chosen ? '#ffe0a4' : '#bcc6d6', 'center');
+    }
+    text(crew[selected].role, 320, 278, 12, '#77ddd3', 'center');
+    text(crew[selected].bio, 320, 295, 10, '#beb0bc', 'center');
+    text('←  CHOOSE YOUR FIGHTER  →', 320, 322, 11, '#b0a0b0', 'center');
+    if (Math.sin(elapsed * 4) > -.4) text('PRESS ENTER / TAP GO', 320, 343, 12, '#ffd278', 'center');
+  }
+  function overlay(title, subtitle, prompt, color) {
+    rect(0, 0, W, H, '#100e1ad9'); text(title, 320, 145, 35, color, 'center');
+    text(subtitle, 320, 178, 12, '#d6bfcb', 'center');
+    if (state !== 'paused') text(`FINAL SCORE ${Math.round(score)}  /  BEST ${best}`, 320, 205, 12, '#ffd278', 'center');
+    text(prompt, 320, 245, 11, '#bfb4c5', 'center');
+  }
+  function render() {
+    ctx.save();
+    ctx.scale(canvas.width / W, canvas.height / H);
+    if (state === 'select') selection();
+    else {
+      if (shake > 0 && state === 'playing') ctx.translate(Math.round(rand(-3, 3)), Math.round(rand(-2, 2)));
+      background();
+      for (const p of pickups) {
+        rect(p.x - camera - 5, p.y - 16 + Math.sin(elapsed * 5) * 2, 10, 13, '#88d6a2');
+        rect(p.x - camera - 3, p.y - 20 + Math.sin(elapsed * 5) * 2, 6, 4, '#e9d5ac');
+        text('+', p.x - camera, p.y - 5, 9, '#182e2c', 'center');
+      }
+      [...enemies, player].sort((a, b) => a.y - b.y).forEach(f => fighter(f, f.x - camera, f.y, f.boss ? 1.45 : 1));
+      for (const p of particles) {
+        ctx.globalAlpha = Math.min(1, p.life * 3);
+        if (p.ring) { ctx.strokeStyle = p.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(p.x - camera, p.y, (1 - p.life / .6) * 160, (1 - p.life / .6) * 55, 0, 0, Math.PI * 2); ctx.stroke(); }
+        else rect(p.x - camera, p.y, Math.ceil(p.size), Math.ceil(p.size), p.color);
+      }
+      ctx.globalAlpha = 1; hud();
+      if (state === 'paused') overlay('PAUSED', 'THE STREET CAN WAIT.', 'P / ESC / TAP PAUSE TO RESUME', '#ffd278');
+      if (state === 'over') overlay('THE RIOT IS OVER', 'THE CITY STILL NEEDS AN ENCORE.', 'ENTER / TAP GO TO CHOOSE YOUR FIGHTER', '#ff8983');
+      if (state === 'win') overlay('LEGENDS NEVER DIE', 'THE STAGE IS YOURS. TURN IT UP TO ELEVEN.', 'ENTER / TAP GO TO PLAY AGAIN', '#77ddd3');
+    }
+    ctx.restore();
+  }
+  function frame(time) {
+    const dt = Math.min(.033, (time - (lastTime || time)) / 1000); lastTime = time;
+    update(dt); pressed.clear(); render(); requestAnimationFrame(frame);
+  }
+  const gameKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 's', 'd', 'w', 'j', 'k', 'l', 'z', 'x', 'c', ' ', 'Enter', 'p', 'Escape']);
+  function down(key) { if (!keys.has(key)) pressed.add(key); keys.add(key); }
+  window.addEventListener('keydown', e => {
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!gameKeys.has(key) || (e.target instanceof Element && e.target.closest('button'))) return;
+    e.preventDefault(); down(key);
+  });
+  window.addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  window.addEventListener('blur', () => { keys.clear(); pressed.clear(); if (state === 'playing') state = 'paused'; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); pressed.clear(); if (state === 'playing') state = 'paused'; } });
+  document.querySelectorAll('[data-key]').forEach(button => {
+    button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); down(button.dataset.key); });
+    const release = () => keys.delete(button.dataset.key);
+    button.addEventListener('pointerup', release); button.addEventListener('pointercancel', release); button.addEventListener('lostpointercapture', release);
+  });
+  canvas.addEventListener('pointerdown', e => {
+    canvas.focus();
+    if (state !== 'select') return;
+    const bounds = canvas.getBoundingClientRect(), x = (e.clientX - bounds.left) * W / bounds.width, y = (e.clientY - bounds.top) * H / bounds.height;
+    if (y >= 124 && y <= 256 && x >= 64 && x < 576) selected = clamp(Math.floor((x - 64) / 132), 0, 3);
+    else if (y > 305) start();
+  });
+  document.querySelector('#sound').addEventListener('click', enableAudio);
+  document.querySelector('#fullscreen').addEventListener('click', async () => {
+    const button = document.querySelector('#fullscreen');
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.querySelector('.cabinet').requestFullscreen) await document.querySelector('.cabinet').requestFullscreen();
+      else { button.textContent = 'FULLSCREEN UNAVAILABLE'; return; }
+      canvas.focus();
+    } catch { button.textContent = 'FULLSCREEN UNAVAILABLE'; }
+  });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
